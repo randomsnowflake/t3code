@@ -1,6 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { hostPressureWarningKinds } from "@t3tools/contracts/resourceTelemetry";
+import {
+  hostPressureWarningKinds,
+  RESOURCE_MONITOR_PROTOCOL_VERSION,
+} from "@t3tools/contracts/resourceTelemetry";
 import * as AgentScope from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
@@ -134,6 +137,7 @@ const unlimitedCgroup = {
 const linuxHost = (
   files: Record<string, ReadonlyArray<string>>,
   probes: ReturnType<typeof makeHostProbes> = makeHostProbes(),
+  telemetry: Partial<NativeTelemetryClient.NativeTelemetryClient["Service"]> = {},
 ) => {
   const reads = new Map<string, number>();
   return HostResources.layer.pipe(
@@ -159,7 +163,7 @@ const linuxHost = (
         }),
         Layer.succeed(HostProcess.Platform, "linux"),
         probes.layer,
-        NativeTelemetryClient.layerTest(),
+        NativeTelemetryClient.layerTest(telemetry),
         layerConfig,
         Layer.succeed(
           ChildProcessSpawner.ChildProcessSpawner,
@@ -1278,5 +1282,69 @@ describe("HostResources pressure on macOS", () => {
         "none",
       ]);
     }).pipe(Effect.provide(layerDarwin({ memoryPressureLevel: answersOnce(4) }))),
+  );
+});
+
+describe("HostResources thread usage", () => {
+  const sampled = (pid: number, ppid: number, cpuPercent: number) => ({
+    pid,
+    ppid,
+    cpuPercent,
+    residentBytes: 100 * MiB,
+    startTimeMs: 0,
+    runTimeMs: 0,
+    name: "node",
+    command: "node",
+    status: "Running",
+    cpuTimeMs: 0,
+    virtualBytes: 0,
+    ioReadBytes: 0,
+    ioWriteBytes: 0,
+    ioSemantics: "all-io" as const,
+  });
+  // A shared app-server (10) runs one thread's job (11 -> 12) and another's (13); 20 is a
+  // terminal shell running a dev server (21).
+  const processes = [
+    sampled(10, 1, 5),
+    sampled(11, 10, 100),
+    sampled(12, 11, 250),
+    sampled(13, 10, 40),
+    sampled(20, 1, 0),
+    sampled(21, 20, 30),
+  ];
+  const host = linuxHost(
+    {
+      "/proc/11/environ": ["PATH=/bin\0T3CODE_THREAD_ID=thread-a\0"],
+      "/proc/13/environ": ["T3CODE_THREAD_ID=thread-b\0"],
+    },
+    makeHostProbes(),
+    {
+      sampleNow: Effect.succeed({
+        generation: 1,
+        snapshot: {
+          version: RESOURCE_MONITOR_PROTOCOL_VERSION,
+          type: "snapshot",
+          sequence: 1,
+          sampledAtUnixMs: 0,
+          collectionDurationMicros: 0,
+          scannedProcessCount: processes.length,
+          retainedProcessCount: processes.length,
+          inaccessibleProcessCount: 0,
+          processes,
+        },
+      }),
+    },
+  );
+
+  it.effect("charges each process tree to the thread that started it, not its shared parent", () =>
+    Effect.gen(function* () {
+      const resources = yield* HostResources.HostResources;
+      const usage = yield* resources.readThreadUsage([{ threadId: "thread-c", pid: 20 }]);
+      expect(usage.threads.toSorted((a, b) => a.threadId.localeCompare(b.threadId))).toEqual([
+        { threadId: "thread-a", cpuPercent: 350, memoryBytes: 200 * MiB },
+        { threadId: "thread-b", cpuPercent: 40, memoryBytes: 100 * MiB },
+        { threadId: "thread-c", cpuPercent: 30, memoryBytes: 200 * MiB },
+      ]);
+    }).pipe(Effect.provide(host)),
   );
 });

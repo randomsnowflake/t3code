@@ -175,6 +175,11 @@ import {
   showThreadHostPressureNote,
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon";
+import { useThreadUsageLabel } from "./useThreadUsageLabel";
+import {
+  PREVIEW_THREAD_USAGE_LABEL,
+  showsSidebarRowItem,
+} from "@t3tools/client-runtime/thread-row-layout";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
@@ -1659,6 +1664,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const timeLabel = pendingSync ? pendingLabel : props.timeLabel;
   const { snoozeWakeLabelText } = props;
   const liveHostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
+  const liveUsageLabel = useThreadUsageLabel(
+    thread.environmentId,
+    thread.id,
+    !props.preview && showsSidebarRowItem(rowLayout, "cpuMemory"),
+  );
   const hostPressure = props.preview ? null : liveHostPressure;
   const firstIssue = thread.issues?.[0];
   const issueCount = thread.issues?.length ?? 0;
@@ -2412,6 +2422,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         }
       : null,
     subagents: thread.runningSubagentCount ?? 0,
+    usageLabel: props.preview ? PREVIEW_THREAD_USAGE_LABEL : liveUsageLabel,
     timeLabel,
     metrics,
     tone: {
@@ -2988,6 +2999,8 @@ export interface ThreadRowItemContent {
   } | null;
   /** Subagents the thread is running. */
   readonly subagents: number;
+  /** CPU and memory in use; absent for a task with nothing running yet. */
+  readonly usageLabel?: string | null;
   readonly timeLabel: string;
   readonly metrics: ThreadRowMetrics;
   readonly tone: {
@@ -3219,6 +3232,10 @@ export function threadRowItemNode(
           <SymbolView name="robot" size={12} tintColorClassName={tone.icon} />
           <Text className={cn("font-mono text-xs", tone.text)}>{content.subagents}</Text>
         </View>
+      ) : null;
+    case "cpuMemory":
+      return content.usageLabel ? (
+        <Text className={cn("text-xs tabular-nums", tone.text)}>{content.usageLabel}</Text>
       ) : null;
     case "time":
       return content.timeLabel ? (

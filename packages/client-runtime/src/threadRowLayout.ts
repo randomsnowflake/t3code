@@ -9,7 +9,10 @@ import {
   type SidebarRowLine,
   type StoredSidebarRowLayout,
 } from "@t3tools/shared/sidebarRowLayout";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadUsageSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import type { ServerSettings } from "@t3tools/contracts/settings";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import { msg } from "gt-i18n";
 
 export type {
@@ -34,6 +37,7 @@ export const SIDEBAR_ROW_ITEMS = [
     label: msg({ context: "the AI provider running a thread, shown as its logo" })`Provider`,
   },
   { id: "subagents", label: msg("Running subagents") },
+  { id: "cpuMemory", label: msg("CPU and memory") },
   // A thread's status, such as Working or Done, shows in the time's place.
   {
     id: "time",
@@ -43,6 +47,25 @@ export const SIDEBAR_ROW_ITEMS = [
   },
   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
 ] as const satisfies ReadonlyArray<{ readonly id: SidebarRowItemId; readonly label: unknown }>;
+
+/** What the CPU and memory item shows for a thread; null while none of its processes run. */
+export function threadUsageLabel(
+  snapshot: ThreadUsageSnapshot | null,
+  threadId: ThreadId,
+): string | null {
+  const usage = snapshot?.threads.find((thread) => thread.threadId === threadId);
+  return usage ? `${usage.cpuPercent}% · ${formatBytes(usage.memoryBytes)}` : null;
+}
+
+/** Stands in on the settings preview, whose sample threads run nothing. */
+export const PREVIEW_THREAD_USAGE_LABEL = "12% · 340 MB";
+
+/** Whether rows draw the item, so nothing is sampled while it is hidden. */
+export function showsSidebarRowItem(layout: SidebarRowLayout, id: SidebarRowItemId): boolean {
+  return [layout.top, layout.middle, layout.bottom].some((line) =>
+    line.some((token) => token.id === id),
+  );
+}
 
 /** The forms an item can take, in their default-first order; empty for items with one look. */
 export function sidebarRowItemForms(id: SidebarRowItemId): ReadonlyArray<SidebarRowItemForm> {
@@ -82,7 +105,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues", "cpuMemory"],
   keep: ["middle", "bottom"],
 };
 

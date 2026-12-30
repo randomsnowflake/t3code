@@ -9,6 +9,7 @@ import {
   type HostPressureLevel,
   type HostPressureSevereSince,
   type HostResourcesSnapshot,
+  type ThreadUsageSnapshot,
   CALM_HOST_PRESSURE,
   HOST_PRESSURE_KINDS,
   hostPressureRanking,
@@ -35,6 +36,9 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as Config from "../config.ts";
 import { macAgentUsage } from "./Model.ts";
+import { attributeThreadUsage } from "./ThreadUsage.ts";
+import * as MacProcessEnvironment from "../process/macProcessEnvironment.ts";
+import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
 import { readWindowsFixedDrivesNative, type WindowsFixedDrive } from "./windowsFixedDrives.ts";
 
@@ -46,6 +50,10 @@ export class HostResources extends Context.Service<
     readonly pressure: Stream.Stream<HostPressure>;
     /** The latest pressure, sampling once when nobody listens. */
     readonly readPressure: Effect.Effect<HostPressure>;
+    /** CPU and memory per thread. `terminals` are the shells each thread's terminals run. */
+    readonly readThreadUsage: (
+      terminals: ReadonlyArray<{ readonly threadId: string; readonly pid: number | null }>,
+    ) => Effect.Effect<ThreadUsageSnapshot>;
   }
 >()("t3/resourceTelemetry/HostResources") {}
 
@@ -1401,6 +1409,71 @@ const make = Effect.fn("makeHostResources")(function* () {
     };
   });
 
+  /** The thread each process's own launch names: agents' shells carry `T3CODE_THREAD_ID`. */
+  const threadEnvironments = Effect.fnUntraced(function* (pids: ReadonlyArray<number>) {
+    if (platform === "darwin") {
+      const launches = yield* MacProcessEnvironment.readMacProcessLaunches(pids, AGENT_THREAD_ENV);
+      return [...launches].map(([pid, launch]) => [pid, launch.value] as const);
+    }
+    return yield* Effect.forEach(
+      pids,
+      (pid) =>
+        readFile(`/proc/${pid}/environ`).pipe(
+          Effect.map((environ) => {
+            const entry = environ.split("\0").find((row) => row.startsWith(`${AGENT_THREAD_ENV}=`));
+            return [pid, entry?.slice(AGENT_THREAD_ENV.length + 1)] as const;
+          }),
+        ),
+      { concurrency: 16 },
+    );
+  });
+
+  const readThreadUsage = Effect.fn("HostResources.readThreadUsage")(function* (
+    terminals: ReadonlyArray<{ readonly threadId: string; readonly pid: number | null }>,
+  ) {
+    const sampled = yield* nativeTelemetry.sampleNow.pipe(
+      Effect.map(({ snapshot }) => snapshot.processes),
+      Effect.orElseSucceed(() => []),
+    );
+    // macOS compresses idle memory out of the resident size; the footprint keeps counting it.
+    const footprints = new Map(
+      platform === "darwin" && nativeTelemetry.processFootprints
+        ? (yield* nativeTelemetry.processFootprints.pipe(Effect.orElseSucceed(() => []))).map(
+            (row) => [row.pid, row.footprintBytes] as const,
+          )
+        : [],
+    );
+    const processes = sampled.map((row) => ({
+      ...row,
+      residentBytes: footprints.get(row.pid) ?? row.residentBytes,
+    }));
+    // Later sources name a process more precisely than earlier ones.
+    const owners = new Map<number, string | null>();
+    for (const { pid, threadId } of terminals) {
+      if (pid !== null) owners.set(pid, threadId);
+    }
+    const scopes = platform === "linux" ? (yield* agentScope.controlGroups)?.scopes : undefined;
+    for (const agentGroup of scopes ?? []) {
+      const members = yield* readFile(`/sys/fs/cgroup${agentGroup.path}/cgroup.procs`);
+      for (const pid of members.split("\n")) {
+        if (pid) owners.set(Number(pid), agentGroup.threadId ?? null);
+      }
+    }
+    for (const process of processes) {
+      const root = agentScope.processes?.roots.get(process.pid);
+      // A reused PID may now be a tool of another live agent.
+      if (root && process.startTimeMs <= root.registeredAt) {
+        owners.set(process.pid, root.threadId ?? null);
+      }
+    }
+    // A server started from an agent's shell inherits that shell's thread, and passes it on.
+    const inherited = hostEnv[AGENT_THREAD_ENV];
+    for (const [pid, threadId] of yield* threadEnvironments(processes.map((row) => row.pid))) {
+      if (threadId && threadId !== inherited) owners.set(pid, threadId);
+    }
+    return { threads: attributeThreadUsage(processes, owners) };
+  });
+
   const cache = yield* Cache.make({
     capacity: 1,
     lookup: (_key: "host") => sample(),
@@ -1416,7 +1489,12 @@ const make = Effect.fn("makeHostResources")(function* () {
   const readPressure = Stream.runHead(pressure).pipe(
     Effect.map((latest) => (latest._tag === "Some" ? latest.value : CALM_HOST_PRESSURE)),
   );
-  return HostResources.of({ read: Cache.get(cache, "host"), pressure, readPressure });
+  return HostResources.of({
+    read: Cache.get(cache, "host"),
+    pressure,
+    readPressure,
+    readThreadUsage,
+  });
 });
 
 export const layer = Layer.effect(HostResources, make());

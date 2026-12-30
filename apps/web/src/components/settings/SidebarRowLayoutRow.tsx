@@ -9,6 +9,7 @@ import {
 } from "@dnd-kit/core";
 import { T, useGT, useMessages } from "gt-react";
 import {
+  ActivityIcon,
   BotIcon,
   ChevronDownIcon,
   ClockIcon,
@@ -856,6 +857,7 @@ const ITEM_ICONS: Record<Exclude<SidebarRowItemId, "spacer">, typeof TypeIcon> =
   branch: GitBranchIcon,
   terminals: TerminalIcon,
   subagents: BotIcon,
+  cpuMemory: ActivityIcon,
   pullRequest: PullRequestGlyph.pullRequest,
   issues: IssueGlyph.issue,
   agents: CpuIcon,

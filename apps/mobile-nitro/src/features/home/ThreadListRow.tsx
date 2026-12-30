@@ -82,6 +82,11 @@ import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { environmentServerConfigsAtom, useNowAfter } from "../../state/threadList.ts";
+import { useThreadUsageLabel } from "../thread/useThreadUsageLabel.ts";
+import {
+  PREVIEW_THREAD_USAGE_LABEL,
+  showsSidebarRowItem,
+} from "@t3tools/client-runtime/thread-row-layout";
 import { environmentThreadShells, warmThread } from "../../state/threads.ts";
 import { type MenuEntry, ContextMenu } from "../../ui/ContextMenu.tsx";
 import { Icon, preloadIcons } from "../../ui/Icon.tsx";
@@ -744,6 +749,7 @@ type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 /** What a listed card reads and does beyond drawing its thread. */
 interface ThreadCardLive {
   readonly hostPressure: ThreadHostPressureNote | null;
+  readonly usageLabel: string | null;
   readonly onOpenPullRequest: (pr: ThreadPrBadge) => void;
   readonly onOpenIssues: (() => void) | undefined;
   readonly onAcknowledgeWoke: () => void;
@@ -895,6 +901,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         environmentMachine: context.machine,
         agents: provider,
         subagents: thread.runningSubagentCount ?? 0,
+        usageLabel: live ? live.usageLabel : PREVIEW_THREAD_USAGE_LABEL,
         timeLabel: props.timeLabel,
       }}
       status={
@@ -1595,6 +1602,11 @@ function ThreadListRowView(props: ThreadRowData) {
     ) : null;
 
   const hostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
+  const usageLabel = useThreadUsageLabel(
+    thread.environmentId,
+    thread.id,
+    showsSidebarRowItem(context.rowLayout, "cpuMemory"),
+  );
   const projectTitle = project?.title ?? "";
   const openThread = () => {
     requestSearchMatchJump(context.searchMatch);
@@ -1637,6 +1649,7 @@ function ThreadListRowView(props: ThreadRowData) {
         };
   const live: ThreadCardLive = {
     hostPressure,
+    usageLabel,
     onOpenPullRequest: (pr) => {
       if (selectionMode) return;
       if (pr.opensList) {

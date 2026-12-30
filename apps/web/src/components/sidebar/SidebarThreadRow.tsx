@@ -167,6 +167,11 @@ import {
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { useThreadUsageLabel } from "./useThreadUsageLabel";
+import {
+  PREVIEW_THREAD_USAGE_LABEL,
+  showsSidebarRowItem,
+} from "@t3tools/client-runtime/thread-row-layout";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
@@ -1048,6 +1053,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
   );
+  const liveUsageLabel = useThreadUsageLabel(
+    thread.environmentId,
+    thread.id,
+    !props.preview && showsSidebarRowItem(props.layout, "cpuMemory"),
+  );
+  const usageLabel = props.preview ? PREVIEW_THREAD_USAGE_LABEL : liveUsageLabel;
   const { leaseLiveStatus: leased, rowRef: leaseRowRef } = useSidebarRowSubscriptionLease(
     props.isActive,
   );
@@ -1701,6 +1712,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
         return subagentsBadge;
+      case "cpuMemory":
+        return usageLabel ? (
+          <span className="shrink-0 text-secondary-label text-xs tabular-nums">{usageLabel}</span>
+        ) : null;
       case "pullRequest":
         return prBadge;
       case "issues":

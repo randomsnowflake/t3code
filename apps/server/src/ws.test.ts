@@ -459,6 +459,7 @@ const makeLayerConfigSources = () => {
         }),
         pressure: Stream.never,
         readPressure: Effect.succeed(CALM_HOST_PRESSURE),
+        readThreadUsage: () => Effect.succeed({ threads: [] }),
       }),
     ),
     Layer.succeed(
