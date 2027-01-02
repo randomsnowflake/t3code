@@ -45,6 +45,12 @@ Open **Custom CSS** in the theme editor for styling beyond palette colors. Custo
 
 An agent running on the same machine as the server in **Full access** mode can restyle T3 Code for you (for example, "give T3 Code a solarized theme"). It publishes an [environment theme](#environment-themes) and switches connected web and desktop clients to it. Ask the agent to switch back to a built-in theme to undo. It can also arrange thread rows in the sidebar and the mobile thread list (for example, "put the branch on the top line and hide the project name"). Each device applies the layout once; your own later edits in **Settings → Appearance** (mobile: **Settings → Thread rows**) win.
 
+## Thread rows
+
+Arrange what each thread row shows in **Settings → Appearance** (mobile: **Settings → Thread rows**). **CPU and memory** is hidden by default. Show it, for example next to **Environment**, to see what each thread's agent, tools and terminals use, refreshed every few seconds. 100% is one CPU core.
+
+It needs a server on macOS or Linux. A process shared by several threads, such as the Codex app server, counts toward none of them, though the commands it runs for a thread do. macOS hides which thread started some of Apple's own tools, so a Codex command made only of those can be missed.
+
 ## Environment themes
 
 Environment themes come from the server serving your web app or the desktop app's local environment (or local [background service](./background-service.md) when the built-in local environment is off). Hosted `app.t3.codes` and remote connections do not apply them.

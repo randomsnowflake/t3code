@@ -30,6 +30,7 @@ import {
   previewThreads,
   seededPreviewRandom,
 } from "@t3tools/client-runtime/thread-row-preview-threads";
+import { PREVIEW_THREAD_USAGE_LABEL } from "@t3tools/client-runtime/thread-row-layout";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -123,6 +124,7 @@ function useSampleChipContent(): ThreadRowItemContent {
       nameLabel: null,
     },
     subagents: 2,
+    usageLabel: PREVIEW_THREAD_USAGE_LABEL,
     timeLabel: formatCompactRelativeTime(
       new Date(SAMPLE_NOW - 3 * HOUR).toISOString(),
       m,

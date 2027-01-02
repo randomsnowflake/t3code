@@ -14,6 +14,7 @@ const SIDEBAR_ROW_ITEM_IDS = [
   // Stored as "agents" from before it was named; it is the provider running the thread.
   "agents",
   "subagents",
+  "cpuMemory",
   "time",
   "spacer",
 ] as const;
@@ -58,7 +59,7 @@ export const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout = 
     "issues",
     "agents",
   ],
-  hidden: ["branch:wide"],
+  hidden: ["branch:wide", "cpuMemory"],
 };
 
 // Every client receives the layout in server settings, so it stays small.

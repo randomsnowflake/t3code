@@ -120,6 +120,22 @@ export function hostPressureCulprit(
   return pressure.heaviestAgents.find((agent) => agent.threadId === threadId) ?? null;
 }
 
+/** What one thread's agent and terminal processes use right now. */
+export const ThreadUsage = Schema.Struct({
+  threadId: ThreadId,
+  /** Percent of one core, so a thread busy on four cores reads 400. */
+  cpuPercent: NonNegativeInt,
+  /** Physical footprint on macOS, as Activity Monitor counts it; resident size elsewhere. */
+  memoryBytes: NonNegativeInt,
+});
+export type ThreadUsage = typeof ThreadUsage.Type;
+
+export const ThreadUsageSnapshot = Schema.Struct({
+  /** Only threads with a running process. */
+  threads: Schema.Array(ThreadUsage),
+});
+export type ThreadUsageSnapshot = typeof ThreadUsageSnapshot.Type;
+
 export const HostDiskSnapshot = Schema.Struct({
   /** Mount point or drive root, such as `/`, `/work`, `/Volumes/External`, or `C:\`. */
   mount: NonBlankString,

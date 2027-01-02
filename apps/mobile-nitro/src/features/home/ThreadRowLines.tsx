@@ -193,6 +193,8 @@ export interface ThreadRowItemContent {
   readonly issueAction?: (() => void) | undefined;
   readonly pr: ThreadRowPrDisplay | null;
   readonly environmentLabel: string | null;
+  /** CPU and memory in use; absent for a task with nothing running yet. */
+  readonly usageLabel?: string | null;
   readonly environmentMachine: EnvironmentMachineKind | undefined;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
@@ -446,6 +448,19 @@ export function renderThreadRowToken(
         </View>
       );
     }
+    case "cpuMemory":
+      return content.usageLabel ? (
+        <Text
+          fontSize={13}
+          lineHeight={METADATA_LINE_HEIGHT}
+          color={tertiary}
+          numberOfLines={1}
+          iosRenderer="core-text"
+          style={dimStyle}
+        >
+          {content.usageLabel}
+        </Text>
+      ) : null;
     case "time":
       return (
         <Text

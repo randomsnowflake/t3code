@@ -337,6 +337,9 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
         }),
         pressure: Stream.never,
         readPressure: Effect.succeed(CALM_HOST_PRESSURE),
+        readThreadUsage: Effect.fn("HostResources.readThreadUsage")(() =>
+          Effect.succeed({ threads: [] }),
+        ),
       }),
     ),
     Layer.succeed(
